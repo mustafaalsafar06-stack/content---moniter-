@@ -114,8 +114,6 @@ reason: سبب مختصر باللغة العربية
 
         return category, confidence
 
-    except Exception as e:
-
-        print("Gemini Error:", repr(e))
-
-        return "يحتاج مراجعة بشرية", 0.0
+   except Exception as e:
+    print("Gemini Error:", repr(e))
+    return f"خطأ Gemini: {str(e)[:150]}", 0.0
