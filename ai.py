@@ -4,7 +4,9 @@ import os
 
 import streamlit as st
 
-from google import genai as genai
+from google import genai
+
+from google.genai import types
 
 CATEGORIES = [
 
@@ -38,41 +40,41 @@ def classify_message(message):
 
         prompt = f"""
 
-أنت نظام ذكي لتحليل وتصنيف الرسائل باللغة العربية واللهجات العراقية.
+أنت نظام ذكي لتحليل وتصنيف الرسائل باللغة العربية
+
+واللهجات العراقية.
 
 حلل معنى الرسالة وسياقها، وليس الكلمات المفردة فقط.
 
-صنف الرسالة ضمن واحدة من الفئات التالية:
+الفئات المسموحة:
 
-{CATEGORIES}
+{json.dumps(CATEGORIES, ensure_ascii=False)}
 
-انتبه إلى:
+التعليمات:
 
-- التمييز بين التهديد الحقيقي والمزاح.
+- ميّز بين التهديد الحقيقي والمزاح.
 
-- التمييز بين التحريض والنقاش أو نقل الأخبار.
+- ميّز بين التحريض والنقاش أو نقل الأخبار.
 
-- عدم اعتبار الاقتباس أو الإدانة مخالفة بحد ذاته.
+- لا تعتبر الاقتباس أو الإدانة مخالفة بحد ذاته.
 
 - إذا كان السياق غير واضح اختر يحتاج مراجعة بشرية.
 
 - لا تعتبر الرسالة سليمة لمجرد عدم وجود كلمات ممنوعة.
 
+- لا تخترع معلومات غير موجودة في الرسالة.
+
 الرسالة:
 
 {message}
 
-أرجع النتيجة بصيغة JSON فقط:
+أرجع JSON فقط يحتوي:
 
-{{
+category: اسم الفئة
 
-  "category": "اسم الفئة",
+confidence: رقم بين 0 و1
 
-  "confidence": 0.0,
-
-  "reason": "سبب مختصر باللغة العربية"
-
-}}
+reason: سبب مختصر باللغة العربية
 
 """
 
@@ -80,15 +82,29 @@ def classify_message(message):
 
             model="gemini-2.5-flash",
 
-            contents=prompt
+            contents=prompt,
+
+            config=types.GenerateContentConfig(
+
+                response_mime_type="application/json"
+
+            )
 
         )
 
         result = json.loads(response.text)
 
-        category = result.get("category", "يحتاج مراجعة بشرية")
+        category = result.get(
 
-        confidence = float(result.get("confidence", 0.0))
+            "category", "يحتاج مراجعة بشرية"
+
+        )
+
+        confidence = float(
+
+            result.get("confidence", 0.0)
+
+        )
 
         if category not in CATEGORIES:
 
@@ -100,6 +116,6 @@ def classify_message(message):
 
     except Exception as e:
 
-        print("Gemini Error:", e)
+        print("Gemini Error:", repr(e))
 
         return "يحتاج مراجعة بشرية", 0.0
