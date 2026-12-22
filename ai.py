@@ -24,19 +24,39 @@ CATEGORIES = [
 
 ]
 
-def classify_message(message):
+# يمكن تغيير النموذج دون تعديل الكود عبر متغير البيئة GROQ_MODEL
+
+MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+class ClassificationError(Exception):
+
+    """فشل التحليل: الرسالة لم تُفحص ويجب عدم حفظها كنتيجة."""
+
+def get_api_key():
+
+    api_key = os.getenv("GROQ_API_KEY")
+
+    if api_key:
+
+        return api_key
 
     try:
 
-        api_key = os.getenv("GROQ_API_KEY")
+        return st.secrets.get("GROQ_API_KEY")
 
-        if not api_key:
+    except FileNotFoundError:  # لا يوجد ملف secrets.toml
 
-            api_key = st.secrets.get("GROQ_API_KEY")
+        return None
 
-        if not api_key:
+def classify_message(message):
 
-            return "يحتاج مراجعة بشرية", 0.0
+    api_key = get_api_key()
+
+    if not api_key:
+
+        raise ClassificationError("مفتاح GROQ_API_KEY غير مضبوط.")
+
+    try:
 
         client = Groq(api_key=api_key)
 
@@ -80,7 +100,7 @@ def classify_message(message):
 
         response = client.chat.completions.create(
 
-            model="llama-3.3-70b-versatile",
+            model=MODEL,
 
             messages=[
 
@@ -126,4 +146,5 @@ def classify_message(message):
 
         print("Groq Error:", repr(e))
 
-        return "يحتاج مراجعة بشرية", 0.0
+        raise ClassificationError("تعذر الاتصال بخدمة التحليل أو قراءة ردها.") from e
+        
