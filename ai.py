@@ -1,24 +1,24 @@
-import json
+import os
 
 import streamlit as st
 
-from google import genai
+from groq import Groq
 
 CATEGORIES = [
 
-    "محتوى هابط",
+    “محتوى هابط”,
 
-    "محتوى متطرف أو إرهابي",
+    “محتوى متطرف أو إرهابي”,
 
-    "تحريض على الكراهية والعنف",
+    “تحريض على الكراهية والعنف”,
 
-    "محتوى عنصري أو طائفي",
+    “محتوى عنصري أو طائفي”,
 
-    "محتوى احتيالي",
+    “محتوى احتيالي”,
 
-    "سليم مبدئياً",
+    “سليم مبدئياً”,
 
-    "يحتاج مراجعة بشرية"
+    “يحتاج مراجعة بشرية”
 
 ]
 
@@ -26,17 +26,23 @@ def classify_message(message):
 
     try:
 
-        api_key = st.secrets["GEMINI_API_KEY"]
+        api_key = os.getenv(“GROQ_API_KEY”)
 
-        client = genai.Client(api_key=api_key)
+        if not api_key:
 
-        prompt = f"""
+            api_key = st.secrets[“GROQ_API_KEY”]
 
-أنت نظام ذكي لتحليل الرسائل العربية واللهجة العراقية.
+        client = Groq(api_key=api_key)
+
+        prompt = f”””
+
+أنت نظام ذكي لتحليل وتصنيف الرسائل باللغة العربية
+
+واللهجة العراقية.
 
 حلل معنى الرسالة وسياقها، وليس الكلمات المفردة فقط.
 
-الفئات المتاحة:
+الفئات:
 
 {CATEGORIES}
 
@@ -44,9 +50,9 @@ def classify_message(message):
 
 - ميّز بين التهديد الحقيقي والمزاح.
 
-- ميّز بين التحريض والنقاش ونقل الأخبار.
+- ميّز بين التحريض والنقاش أو نقل الأخبار.
 
-- لا تعتبر الاقتباس أو الإدانة مخالفة.
+- لا تعتبر الاقتباس أو الإدانة مخالفة بحد ذاته.
 
 - إذا كان السياق غير واضح اختر يحتاج مراجعة بشرية.
 
@@ -56,51 +62,63 @@ def classify_message(message):
 
 {message}
 
-أرجع JSON فقط بهذا الشكل:
+أرجع JSON فقط:
 
 {{
 
-    "category": "اسم الفئة",
+“category”: “اسم الفئة”,
 
-    "confidence": 0.85
+“confidence”: 0.0
 
 }}
 
-"""
+“””
 
-        response = client.models.generate_content(
+        response = client.chat.completions.create(
 
-            model="gemini-2.5-flash",
+            model=“llama-3.3-70b-versatile”,
 
-            contents=prompt
+            messages=[
+
+                {
+
+                    “role”: “user”,
+
+                    “content”: prompt
+
+                }
+
+            ],
+
+            temperature=0.1,
+
+            response_format={“type”: “json_object”}
 
         )
 
-        result_text = response.text.strip()
+        result = response.choices[0].message.content
 
-        result_text = result_text.replace("```json", "")
+        import json
 
-        result_text = result_text.replace("```", "")
+        data = json.loads(result)
 
-        result = json.loads(result_text)
+        category = data.get(
 
-        category = result.get(
+            “category”,
 
-            "category",
-
-            "يحتاج مراجعة بشرية"
+            “يحتاج مراجعة بشرية”
 
         )
 
         confidence = float(
 
-            result.get("confidence", 0.0)
+            data.get(“confidence”, 0.0)
 
         )
 
         if category not in CATEGORIES:
 
-            category = "يحتاج مراجعة بشرية"
+            category = “يحتاج مراجعة بشرية”
 
         confidence = max(0.0, min(1.0, confidence))
 
@@ -108,6 +126,6 @@ def classify_message(message):
 
     except Exception as e:
 
-        print("Gemini Error:", repr(e))
+        print(“Groq Error:”, repr(e))
 
-        return "يحتاج مراجعة بشرية", 0.0
+        return “يحتاج مراجعة بشرية”, 0.0
