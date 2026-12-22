@@ -124,7 +124,7 @@ page = st.sidebar.radio(
 
         "سجل الرسائل",
 
-        "المخالفات",
+        "المخالفات والمراجعة",
 
         "عن النظام"
 
@@ -144,9 +144,17 @@ violations = read_data(
 
     "SELECT COUNT(*) FROM messages WHERE category NOT LIKE 'سليم%'"
 
+    " AND category != 'يحتاج مراجعة بشرية'"
+
 )[0][0]
 
-safe = total - violations
+needs_review = read_data(
+
+    "SELECT COUNT(*) FROM messages WHERE category = 'يحتاج مراجعة بشرية'"
+
+)[0][0]
+
+safe = total - violations - needs_review
 
 categories_count = len(getattr(ai, "CATEGORIES", {}))
 
@@ -162,7 +170,7 @@ if page == "لوحة التحكم":
 
     st.subheader("نظرة عامة على النظام")
 
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3, col4, col5 = st.columns(5)
 
     with col1:
 
@@ -177,6 +185,10 @@ if page == "لوحة التحكم":
         st.metric("الرسائل السليمة", safe)
 
     with col4:
+
+        st.metric("تحتاج مراجعة", needs_review)
+
+    with col5:
 
         st.metric("تصنيفات المحتوى", categories_count)
 
@@ -232,7 +244,15 @@ elif page == "فحص الرسائل":
 
         if message.strip():
 
-            category, confidence = ai.classify_message(message)
+            try:
+
+                category, confidence = ai.classify_message(message)
+
+            except ai.ClassificationError as e:
+
+                st.error(f"لم تُفحص الرسالة ولم تُحفظ. {e}")
+
+                st.stop()
 
             if isinstance(category, list):
 
@@ -262,8 +282,6 @@ elif page == "فحص الرسائل":
 
             st.write("نسبة الثقة:", confidence)
 
-            st.rerun()
-
         else:
 
             st.warning("يرجى كتابة رسالة أولاً.")
@@ -273,7 +291,6 @@ elif page == "فحص الرسائل":
 elif page == "سجل الرسائل":
 
     st.subheader("📩 جميع الرسائل")
-
     rows = read_data("""
 
         SELECT message_text, category, confidence, created_at
@@ -299,7 +316,7 @@ elif page == "سجل الرسائل":
 
 # المخالفات
 
-elif page == "المخالفات":
+elif page == "المخالفات والمراجعة":
 
     st.subheader("🚫 الرسائل التي تحتاج مراجعة")
 
