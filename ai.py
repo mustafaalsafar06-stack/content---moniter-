@@ -26,59 +26,53 @@ CATEGORIES = [
 
 def classify_message(message):
 
-    api_key = os.getenv("GROQ_API_KEY")
+    try:
 
-    if not api_key:
+        api_key = os.getenv("GROQ_API_KEY")
 
-        try:
+        if not api_key:
 
-            api_key = st.secrets["GROQ_API_KEY"]
+            api_key = st.secrets.get("GROQ_API_KEY")
 
-        except Exception:
+        if not api_key:
 
             return "يحتاج مراجعة بشرية", 0.0
-
-    if not api_key:
-
-        return "يحتاج مراجعة بشرية", 0.0
-
-    try:
 
         client = Groq(api_key=api_key)
 
         prompt = f"""
 
-أنت نظام ذكي لتصنيف المحتوى العربي والعراقي.
+أنت نظام متخصص بتحليل المحتوى العربي والعراقي.
 
-حلل معنى الرسالة وسياقها وليس الكلمات وحدها.
+حلل معنى الرسالة وسياقها، وليس الكلمات وحدها.
 
 الفئات:
 
 {CATEGORIES}
 
-التعليمات:
+قواعد التصنيف:
 
-1. ميّز بين التهديد الحقيقي والمزاح.
+- ميّز التهديد الحقيقي عن المزاح.
 
-2. ميّز بين التحريض والنقاش ونقل الأخبار.
+- ميّز التحريض عن نقل الأخبار أو رفض العنف.
 
-3. لا تعتبر الاقتباس أو الإدانة مخالفة.
+- ميّز الاحتيال والابتزاز عن التحذير منهما.
 
-4. إذا كان المعنى غير واضح اختر يحتاج مراجعة بشرية.
+- إذا كان المعنى غير واضح اختر يحتاج مراجعة بشرية.
 
-5. اختر فئة واحدة فقط.
+- لا تصنف الرسالة مخالفة لمجرد احتوائها على كلمة مسيئة ضمن اقتباس أو إدانة.
 
 الرسالة:
 
 {message}
 
-أعد JSON فقط:
+أرجع JSON فقط بهذا الشكل:
 
 {{
 
-    "category": "اسم الفئة",
+ "category": "اسم الفئة",
 
-    "confidence": 0.0
+ "confidence": 0.90
 
 }}
 
@@ -90,7 +84,21 @@ def classify_message(message):
 
             messages=[
 
-                {"role": "user", "content": prompt}
+                {
+
+                    "role": "system",
+
+                    "content": "أنت محلل محتوى دقيق. أرجع JSON صالحاً فقط."
+
+                },
+
+                {
+
+                    "role": "user",
+
+                    "content": prompt
+
+                }
 
             ],
 
@@ -100,25 +108,11 @@ def classify_message(message):
 
         )
 
-        result = json.loads(
+        result = json.loads(response.choices[0].message.content)
 
-            response.choices[0].message.content
+        category = result.get("category", "يحتاج مراجعة بشرية")
 
-        )
-
-        category = result.get(
-
-            "category",
-
-            "يحتاج مراجعة بشرية"
-
-        )
-
-        confidence = float(
-
-            result.get("confidence", 0.0)
-
-        )
+        confidence = float(result.get("confidence", 0.0))
 
         if category not in CATEGORIES:
 
@@ -128,8 +122,8 @@ def classify_message(message):
 
         return category, confidence
 
-    except Exception as error:
+    except Exception as e:
 
-        print("Groq Error:", repr(error))
+        print("Groq Error:", repr(e))
 
         return "يحتاج مراجعة بشرية", 0.0
